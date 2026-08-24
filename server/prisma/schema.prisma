@@ -1,0 +1,55 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  timezone     String   // IANA timezone e.g. "Asia/Kolkata"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  habits   Habit[]
+  checkIns CheckIn[]
+}
+
+model Habit {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkIns CheckIn[]
+
+  @@index([userId])
+}
+
+model CheckIn {
+  id           String   @id @default(cuid())
+  habitId      String
+  userId       String   // Denormalized for fast auth queries without joining Habit
+  checkedAtUtc DateTime // The exact UTC instant the check-in was submitted
+  localDate    String   // YYYY-MM-DD — the user's local calendar day this credit counts toward
+  createdAt    DateTime @default(now())
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Database-level guarantee: one check-in per habit per local calendar day.
+  // This protects against concurrent requests bypassing application-level duplicate checks.
+  @@unique([habitId, localDate])
+  @@index([habitId])
+  @@index([userId])
+}
